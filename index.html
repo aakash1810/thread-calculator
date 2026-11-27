@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thread Calculator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one narrow column, drawing-sheet feel; tabs switch between size lookup and measurement matching. */
+:root {
+  --bg: #f1f3f5;
+  --surface: #ffffff;
+  --ink: #15202b;
+  --muted: #5b6875;
+  --line: #d5dbe1;
+  --accent: #c2410c;
+  --accent-ink: #ffffff;
+  --good: #1a7f4b;
+  --warn: #a15c00;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-num: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #10161c; --surface: #18212a; --ink: #e8edf2; --muted: #93a1af; --line: #2a3642;
+    --accent: #ff8a4c; --accent-ink: #1a0d04; --good: #4cc38a; --warn: #f0b24a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #10161c; --surface: #18212a; --ink: #e8edf2; --muted: #93a1af; --line: #2a3642;
+  --accent: #ff8a4c; --accent-ink: #1a0d04; --good: #4cc38a; --warn: #f0b24a;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--ink);
+  font: 16px/1.45 var(--font-body);
+  padding: max(16px, env(safe-area-inset-top)) 16px 40px;
+  -webkit-text-size-adjust: 100%;
+}
+main { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+h1 { font-size: 1.35rem; margin: 4px 0 0; letter-spacing: -0.01em; text-wrap: balance; }
+h2 { font-size: 0.8rem; margin: 0; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); font-weight: 600; }
+.sub { color: var(--muted); font-size: 0.9rem; margin: 2px 0 0; }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.tabs button { font: inherit; font-weight: 500; padding: 12px 8px; border: 0; background: transparent; color: var(--muted); cursor: pointer; min-height: 48px; }
+.tabs button + button { border-left: 1px solid var(--line); }
+.tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.seg.three { grid-template-columns: repeat(3, 1fr); }
+.seg button { font: inherit; font-size: 0.95rem; padding: 10px 6px; min-height: 44px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
+.seg button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
+.row2 { display: flex; align-items: center; gap: 10px; }
+.row2 .lab { font-size: 0.85rem; color: var(--muted); font-weight: 500; white-space: nowrap; }
+.row2 .seg { flex: 1; }
+.row2 .seg button { min-height: 38px; padding: 6px; }
+label { display: flex; flex-direction: column; gap: 6px; font-size: 0.85rem; color: var(--muted); font-weight: 500; }
+select, input[type="text"] {
+  font: inherit; font-size: 16px; color: var(--ink); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; min-height: 46px; width: 100%;
+}
+input[type="text"] { font-family: var(--font-num); }
+.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 380px) { .fields { grid-template-columns: 1fr; } }
+.title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.title .name { font-size: 1.6rem; font-weight: 600; letter-spacing: -0.01em; }
+.chip { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; padding: 3px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 9px 0; border-top: 1px solid var(--line); vertical-align: top; text-align: left; }
+th { font-weight: 500; color: var(--muted); font-size: 0.88rem; padding-right: 8px; }
+th small { font-weight: 400; }
+td { font-family: var(--font-num); font-variant-numeric: tabular-nums; text-align: right; font-size: 1.02rem; white-space: nowrap; }
+td small { display: block; color: var(--muted); font-size: 0.78rem; font-weight: 400; }
+tr.key th, tr.key td { color: var(--accent); font-weight: 600; }
+tr.sec th { padding-top: 16px; color: var(--ink); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; border-top: 2px solid var(--line); }
+tr.sec td { border-top: 2px solid var(--line); }
+.note { font-size: 0.82rem; color: var(--muted); margin: 0; }
+.matches { display: flex; flex-direction: column; gap: 8px; }
+.match { font: inherit; text-align: left; width: 100%; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 12px; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; align-items: center; min-height: 56px; }
+.match .l { font-weight: 600; font-size: 1.05rem; }
+.match .d { font-family: var(--font-num); font-size: 0.8rem; color: var(--muted); display: block; margin-top: 2px; }
+.badge { font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
+.badge.good { color: var(--good); }
+.badge.warn { color: var(--warn); }
+.empty { color: var(--muted); font-size: 0.92rem; margin: 0; }
+svg { width: 100%; height: auto; display: block; }
+svg .s { stroke: var(--ink); fill: none; stroke-width: 1.6; stroke-linejoin: round; }
+svg .dim { stroke: var(--accent); stroke-width: 1; fill: none; }
+svg text { fill: var(--muted); font: 11px var(--font-num); }
+svg text.a { fill: var(--accent); }
+[hidden] { display: none !important; }
+@media (prefers-reduced-motion: no-preference) { .tabs button, .seg button, .match { transition: background-color .12s, border-color .12s; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Thread Calculator</h1>
+    <p class="sub">Metric, Unified, NPT, NPTF and BSP threads, with 6g/6H, 2A/2B and 3A/3B limits.</p>
+  </header>
+
+  <div class="tabs" role="tablist" aria-label="Mode">
+    <button role="tab" id="tab-lookup" aria-selected="true" aria-controls="panel-lookup">Look up size</button>
+    <button role="tab" id="tab-find" aria-selected="false" aria-controls="panel-find">Find from measurement</button>
+  </div>
+
+  <section id="panel-lookup" role="tabpanel" aria-labelledby="tab-lookup" class="card">
+    <div class="seg three" role="group" aria-label="Thread system">
+      <button type="button" data-sys="M" aria-pressed="true">Metric</button>
+      <button type="button" data-sys="UN" aria-pressed="false">Unified</button>
+      <button type="button" data-sys="NPT" aria-pressed="false">NPT</button>
+      <button type="button" data-sys="NPTF" aria-pressed="false">NPTF</button>
+      <button type="button" data-sys="BSPP" aria-pressed="false">BSPP (G)</button>
+      <button type="button" data-sys="BSPT" aria-pressed="false">BSPT (R/Rc)</button>
+    </div>
+    <label for="thread-select">Thread size
+      <select id="thread-select"></select>
+    </label>
+    <div class="row2" id="class-row" hidden>
+      <span class="lab">Class</span>
+      <div class="seg" role="group" aria-label="Unified tolerance class">
+        <button type="button" id="cls-2" aria-pressed="true">2A / 2B</button>
+        <button type="button" id="cls-3" aria-pressed="false">3A / 3B</button>
+      </div>
+    </div>
+    <div class="row2">
+      <span class="lab">Show first</span>
+      <div class="seg" role="group" aria-label="Primary unit">
+        <button type="button" id="pu-mm" aria-pressed="true">mm</button>
+        <button type="button" id="pu-in" aria-pressed="false">inch</button>
+      </div>
+    </div>
+    <div id="result"></div>
+  </section>
+
+  <section id="panel-find" role="tabpanel" aria-labelledby="tab-find" class="card" hidden>
+    <p class="note">Enter what you measured. Fill in one or more fields. Example values are filled in.</p>
+    <div class="seg" role="group" aria-label="Measurement unit">
+      <button type="button" id="u-mm" aria-pressed="true">mm</button>
+      <button type="button" id="u-in" aria-pressed="false">inch</button>
+    </div>
+    <div class="fields">
+      <label for="in-major">Major diameter (OD of bolt)
+        <input type="text" id="in-major" inputmode="decimal" autocomplete="off" value="9.9">
+      </label>
+      <label for="in-minor">Minor diameter (root or hole)
+        <input type="text" id="in-minor" inputmode="decimal" autocomplete="off" placeholder="optional">
+      </label>
+      <label for="in-pitch">Pitch (mm)
+        <input type="text" id="in-pitch" inputmode="decimal" autocomplete="off" value="1.5">
+      </label>
+      <label for="in-tpi">or threads per inch
+        <input type="text" id="in-tpi" inputmode="decimal" autocomplete="off" placeholder="optional">
+      </label>
+    </div>
+    <div id="matches" class="matches" aria-live="polite"></div>
+  </section>
+
+  <section class="card" aria-label="Thread profile">
+    <svg viewBox="0 0 320 130" role="img" aria-label="60 degree thread profile showing pitch and thread height">
+      <path class="s" d="M10 100 L40 100 L65 40 L80 40 L105 100 L135 100 L160 40 L175 40 L200 100 L230 100 L255 40 L270 40 L295 100 L310 100"/>
+      <line class="dim" x1="65" y1="22" x2="160" y2="22"/>
+      <line class="dim" x1="65" y1="18" x2="65" y2="40"/><line class="dim" x1="160" y1="18" x2="160" y2="40"/>
+      <text class="a" x="112" y="16" text-anchor="middle">pitch P</text>
+      <line class="dim" x1="292" y1="40" x2="292" y2="100"/>
+      <text class="a" x="302" y="74" text-anchor="end">h</text>
+      <text x="10" y="120">root (minor)</text>
+      <text x="310" y="120" text-anchor="end">crest (major)</text>
+      <text x="72" y="56" text-anchor="middle" font-size="10">60°</text>
+    </svg>
+    <p class="note">Values use the basic thread profile. Tolerance limits for 6g/6H follow the ISO 965-1 formulas and for 2A/2B and 3A/3B the ASME B1.1 formulas, at standard length of engagement. Check Machinery's Handbook or the drawing for production work.</p>
+  </section>
+</main>
+
+<script>
+(function () {
+  var K = 25.4;
+  var SYS_NAME = { M: "Metric", UN: "Unified", NPT: "NPT", NPTF: "NPTF", BSPP: "BSPP (G)", BSPT: "BSPT (R/Rc)" };
+  var DEFAULT_UNIT = { M: "mm", UN: "in", NPT: "in", NPTF: "in", BSPP: "mm", BSPT: "mm" };
+  var IN_DEC = { M: 4, UN: 4, NPT: 5, NPTF: 5, BSPP: 4, BSPT: 4 };
+
+  /* ---------- Thread data ---------- */
+  var threads = [];
+  var byId = {};
+  function add(t) { threads.push(t); byId[t.id] = t; }
+
+  var metric = [
+    [1, .25, .2], [1.2, .25, .2], [1.4, .3, .2], [1.6, .35, .2], [2, .4, .25], [2.5, .45, .35],
+    [3, .5, .35], [4, .7, .5], [5, .8, .5], [6, 1, .75], [8, 1.25, 1], [10, 1.5, 1.25],
+    [12, 1.75, 1.25], [14, 2, 1.5], [16, 2, 1.5], [18, 2.5, 1.5], [20, 2.5, 1.5], [22, 2.5, 1.5],
+    [24, 3, 2], [27, 3, 2], [30, 3.5, 2], [33, 3.5, 2], [36, 4, 3], [39, 4, 3], [42, 4.5, 3], [48, 5, 3]
+  ];
+  function std60(t) {
+    t.d2 = t.major - 0.649519 * t.pitch;
+    t.minE = t.major - 1.226869 * t.pitch;
+    t.minI = t.major - 1.082532 * t.pitch;
+    t.depth2 = 1.299038 * t.pitch;
+    t.hExt = 0.613435 * t.pitch;
+    t.hInt = 0.541266 * t.pitch;
+    return t;
+  }
+  metric.forEach(function (m) {
+    add(std60({ id: "M" + m[0] + "x" + m[1], sys: "M", label: "M" + m[0] + " × " + m[1], kind: "Coarse", major: m[0], pitch: m[1] }));
+    add(std60({ id: "M" + m[0] + "x" + m[2], sys: "M", label: "M" + m[0] + " × " + m[2], kind: "Fine", major: m[0], pitch: m[2] }));
+  });
+  var unified = [
+    ["#0", .060, null, 80], ["#1", .073, 64, 72], ["#2", .086, 56, 64], ["#3", .099, 48, 56],
+    ["#4", .112, 40, 48], ["#5", .125, 40, 44], ["#6", .138, 32, 40], ["#8", .164, 32, 36],
+    ["#10", .190, 24, 32], ["#12", .216, 24, 28], ["1/4", .25, 20, 28], ["5/16", .3125, 18, 24],
+    ["3/8", .375, 16, 24], ["7/16", .4375, 14, 20], ["1/2", .5, 13, 20], ["9/16", .5625, 12, 18],
+    ["5/8", .625, 11, 18], ["3/4", .75, 10, 16], ["7/8", .875, 9, 14], ["1", 1, 8, 12],
+    ["1-1/8", 1.125, 7, 12], ["1-1/4", 1.25, 7, 12], ["1-3/8", 1.375, 6, 12], ["1-1/2", 1.5, 6, 12],
+    ["1-3/4", 1.75, 5, null], ["2", 2, 4.5, null]
+  ];
+  unified.forEach(function (u) {
+    if (u[2]) add(std60({ id: "UN" + u[0] + "-" + u[2], sys: "UN", label: u[0] + "-" + u[2] + " UNC", kind: "Coarse", major: u[1] * K, pitch: K / u[2], tpi: u[2] }));
+    if (u[3]) add(std60({ id: "UN" + u[0] + "-" + u[3], sys: "UN", label: u[0] + "-" + u[3] + " UNF", kind: "Fine", major: u[1] * K, pitch: K / u[3], tpi: u[3] }));
+  });
+
+  /* NPT (ASME B1.20.1): size, pipe OD, TPI, E0, L1, L2, tap drill name, tap drill dia (in) */
+  var npt = [
+    ["1/16", .3125, 27, .27118, .160, .2611, "Letter D", .246],
+    ["1/8", .405, 27, .36351, .1615, .2639, "Letter R", .339],
+    ["1/4", .540, 18, .47739, .2278, .4018, "7/16 in", .4375],
+    ["3/8", .675, 18, .61201, .240, .4078, "37/64 in", .5781],
+    ["1/2", .840, 14, .75843, .320, .5337, "23/32 in", .7188],
+    ["3/4", 1.050, 14, .96768, .339, .5457, "59/64 in", .9219],
+    ["1", 1.315, 11.5, 1.21363, .400, .6828, "1-5/32 in", 1.1563],
+    ["1-1/4", 1.660, 11.5, 1.55713, .420, .7068, "1-1/2 in", 1.5],
+    ["1-1/2", 1.900, 11.5, 1.79609, .420, .7235, "1-47/64 in", 1.7344],
+    ["2", 2.375, 11.5, 2.26902, .436, .7565, "2-7/32 in", 2.2188],
+    ["2-1/2", 2.875, 8, 2.71953, .682, 1.1375, "2-5/8 in", 2.625],
+    ["3", 3.500, 8, 3.34062, .766, 1.2000, "3-1/4 in", 3.25],
+    ["4", 4.500, 8, 4.33438, .844, 1.3000, "4-1/4 in", 4.25]
+  ];
+  npt.forEach(function (n) {
+    var P = K / n[2], h = 0.8 * P, E0 = n[3] * K;
+    add({ id: "NPT" + n[0], sys: "NPT", label: n[0] + "-" + n[2] + " NPT", kind: "Standard", pitch: P, tpi: n[2], od: n[1] * K,
+      E0: E0, L1: n[4] * K, L2: n[5] * K, h: h, major: E0 + h, minE: E0 - h, minI: E0 - h, d2: E0,
+      drill: { name: n[6], dIn: n[7] }, odAlt: n[1] * K });
+  });
+
+  /* NPTF Dryseal (ASME B1.20.3): size, OD, TPI, E0, L1, drill no reamer (name, in), drill with reamer (name, in), hmin, hmax (in) */
+  var nptf = [
+    ["1/16", .3125, 27, .27118, .160, "Letter C", .242, "Letter A", .234, .02338, .02688],
+    ["1/8", .405, 27, .36351, .1615, "Letter Q", .332, "21/64 in", .3281, .02338, .02688],
+    ["1/4", .540, 18, .47739, .2278, "7/16 in", .4375, "27/64 in", .4219, .03771, .04121],
+    ["3/8", .675, 18, .61201, .240, "9/16 in", .5625, "9/16 in", .5625, .03771, .04121],
+    ["1/2", .840, 14, .75843, .320, "45/64 in", .7031, "11/16 in", .6875, .0514, .0549],
+    ["3/4", 1.050, 14, .96768, .339, "29/32 in", .9063, "57/64 in", .8906, .0514, .0549],
+    ["1", 1.315, 11.5, 1.21363, .400, "1-9/64 in", 1.1406, "1-1/8 in", 1.125, .06231, .06661],
+    ["1-1/4", 1.660, 11.5, 1.55713, .420, "1-31/64 in", 1.4844, "1-15/32 in", 1.4688, .06231, .06661],
+    ["1-1/2", 1.900, 11.5, 1.79609, .420, "1-23/32 in", 1.7188, "1-45/64 in", 1.7031, .06231, .06661],
+    ["2", 2.375, 11.5, 2.26902, .436, "2-3/16 in", 2.1875, "2-11/64 in", 2.1719, .06231, .06661],
+    ["2-1/2", 2.875, 8, 2.71953, .682, "2-39/64 in", 2.6094, "2-37/64 in", 2.5781, .09185, .09615],
+    ["3", 3.500, 8, 3.34062, .766, "3-15/64 in", 3.2344, "3-13/64 in", 3.2031, .09185, .09615]
+  ];
+  nptf.forEach(function (n) {
+    var P = K / n[2], hmin = n[9] * K, hmax = n[10] * K, h = (hmin + hmax) / 2, E0 = n[3] * K;
+    add({ id: "NPTF" + n[0], sys: "NPTF", label: n[0] + "-" + n[2] + " NPTF", kind: "Standard", pitch: P, tpi: n[2], od: n[1] * K,
+      E0: E0, L1: n[4] * K, h: h, hmin: hmin, hmax: hmax, major: E0 + h, minE: E0 - h, minI: E0 - h, d2: E0,
+      drillA: { name: n[5], dIn: n[6] }, drillB: { name: n[7], dIn: n[8] }, odAlt: n[1] * K });
+  });
+
+  /* BSP (ISO 228-1 parallel, ISO 7-1 taper): size, TPI, major dia mm, gauge length mm (taper) */
+  var bsp = [
+    ["1/16", 28, 7.723, 4.0], ["1/8", 28, 9.728, 4.0], ["1/4", 19, 13.157, 6.0], ["3/8", 19, 16.662, 6.4],
+    ["1/2", 14, 20.955, 8.2], ["5/8", 14, 22.911, null], ["3/4", 14, 26.441, 9.5], ["7/8", 14, 30.201, null],
+    ["1", 11, 33.249, 10.4], ["1-1/8", 11, 37.897, null], ["1-1/4", 11, 41.910, 12.7], ["1-1/2", 11, 47.803, 12.7],
+    ["1-3/4", 11, 53.746, null], ["2", 11, 59.614, 15.9], ["2-1/4", 11, 65.710, null], ["2-1/2", 11, 75.184, 17.5],
+    ["2-3/4", 11, 81.534, null], ["3", 11, 87.884, 20.6], ["4", 11, 113.030, 25.4], ["5", 11, 138.430, 28.6], ["6", 11, 163.830, 28.6]
+  ];
+  bsp.forEach(function (b) {
+    var P = K / b[1], h = 0.640327 * P;
+    var base = { pitch: P, tpi: b[1], major: b[2], h: h, d2: b[2] - h, minE: b[2] - 2 * h, minI: b[2] - 2 * h, depth2: 2 * h };
+    var g = { id: "G" + b[0], sys: "BSPP", label: "G " + b[0], kind: "Standard" };
+    Object.keys(base).forEach(function (k) { g[k] = base[k]; });
+    add(g);
+    if (b[3]) {
+      var r = { id: "R" + b[0], sys: "BSPT", label: "R " + b[0], kind: "Standard", gauge: b[3] };
+      Object.keys(base).forEach(function (k) { r[k] = base[k]; });
+      add(r);
+    }
+  });
+
+  /* ---------- Drill sets (inches) ---------- */
+  function gcd(a, b) { return b ? gcd(b, a % b) : a; }
+  var drillsIN = [];
+  var numD = [.0135,.0145,.016,.018,.020,.021,.0225,.024,.025,.026,.028,.0292,.031,.032,.033,.035,.036,.037,.038,.039,.040,.041,.042,.043,.0465,.052,.055,.0595,.0635,.067,.070,.073,.076,.0785,.081,.082,.086,.089,.0935,.096,.098,.0995,.1015,.104,.1065,.110,.111,.113,.116,.120,.1285,.136,.1405,.144,.147,.1495,.152,.154,.157,.159,.161,.166,.1695,.173,.177,.180,.182,.185,.189,.191,.1935,.196,.199,.201,.204,.2055,.209,.213,.221,.228];
+  numD.forEach(function (v, i) { drillsIN.push({ name: "#" + (80 - i), d: v }); });
+  [.234,.238,.242,.246,.250,.257,.261,.266,.272,.277,.281,.290,.295,.302,.316,.323,.332,.339,.348,.358,.368,.377,.386,.397,.404,.413]
+    .forEach(function (v, i) { drillsIN.push({ name: "Letter " + String.fromCharCode(65 + i), d: v }); });
+  for (var n = 7; n <= 128; n++) {
+    var g = gcd(n, 64), whole = Math.floor(n / 64), rem = n % 64, nm;
+    if (rem === 0) nm = String(whole);
+    else nm = (whole ? whole + "-" : "") + (rem / g) + "/" + (64 / g);
+    drillsIN.push({ name: nm + " in", d: n / 64 });
+  }
+  var drillsMM = [];
+  for (var m = 10; m <= 100; m++) drillsMM.push({ name: (m / 10).toFixed(1) + " mm", d: m / 10 / K });
+  for (var m2 = 10.5; m2 <= 50; m2 += 0.5) drillsMM.push({ name: m2.toFixed(1) + " mm", d: m2 / K });
+  var drillsMMfine = [];
+  for (var m3 = 10; m3 <= 600; m3++) drillsMMfine.push({ name: (m3 / 10).toFixed(1) + " mm", d: m3 / 10 / K });
+  function nearest(list, dIn) {
+    var best = null, bd = 1e9;
+    list.forEach(function (x) { var e = Math.abs(x.d - dIn); if (e < bd) { bd = e; best = x; } });
+    return best;
+  }
+  function nearestAtOrAbove(list, dIn) {
+    var best = null;
+    list.forEach(function (x) { if (x.d >= dIn - 1e-9 && (!best || x.d < best.d)) best = x; });
+    return best || nearest(list, dIn);
+  }
+
+  /* ---------- Tolerances ---------- */
+  var R40 = [100,106,112,118,125,132,140,150,160,170,180,190,200,212,224,236,250,265,280,300,315,335,355,375,400,425,450,475,500,530,560,600,630,670,710,750,800,850,900,950,1000];
+  function r40(x) {
+    var mag = Math.pow(10, Math.floor(Math.log(x) / Math.LN10) - 2);
+    var v = x / mag, best = R40[0], bd = 1e9;
+    R40.forEach(function (s) { var e = Math.abs(s - v); if (e < bd) { bd = e; best = s; } });
+    return best * mag;
+  }
+  var ES_G = { "0.35": 19, "0.40": 19, "0.45": 20, "0.50": 20, "0.70": 22, "0.75": 22, "0.80": 24, "1.00": 26, "1.25": 28, "1.50": 32, "1.75": 34, "2.00": 38, "2.50": 42, "3.00": 48, "3.50": 53, "4.00": 60, "4.50": 63, "5.00": 71 };
+  var TD1_6 = { "0.35": 100, "0.40": 112, "0.45": 125, "0.50": 140, "0.70": 180, "0.75": 190, "0.80": 200, "1.00": 236, "1.25": 265, "1.50": 300, "1.75": 335, "2.00": 375, "2.50": 450, "3.00": 500, "3.50": 560, "4.00": 600, "4.50": 670, "5.00": 710 };
+  var D_RANGES = [[1.4, Math.sqrt(0.99 * 1.4)], [2.8, Math.sqrt(1.4 * 2.8)], [5.6, Math.sqrt(2.8 * 5.6)], [11.2, Math.sqrt(5.6 * 11.2)], [22.4, Math.sqrt(11.2 * 22.4)], [45, Math.sqrt(22.4 * 45)], [90, Math.sqrt(45 * 90)]];
+
+  /* returns limits in mm, or null */
+  function metricTol(t) {
+    var d = t.major, P = t.pitch;
+    if (d <= 1.4 || P < 0.35) return null;
+    var key = P.toFixed(2), es = ES_G[key], td1 = TD1_6[key];
+    if (es == null || td1 == null) return null;
+    var dg = 0;
+    for (var i = 0; i < D_RANGES.length; i++) { if (d <= D_RANGES[i][0]) { dg = D_RANGES[i][1]; break; } }
+    var Td = r40(180 * Math.pow(P, 2 / 3) - 3.15 / Math.sqrt(P));
+    var raw2 = 90 * Math.pow(P, 0.4) * Math.pow(dg, 0.1);
+    var Td2 = r40(raw2), TD2 = r40(1.32 * raw2);
+    var u = 0.001;
+    var majMax = d - es * u, pMax = t.d2 - es * u;
+    return {
+      kind: "metric",
+      bolt: { title: "Bolt, class 6g", majMax: majMax, majMin: majMax - Td * u, pMax: pMax, pMin: pMax - Td2 * u },
+      nut: { title: "Nut / hole, class 6H", pMin: t.d2, pMax: t.d2 + TD2 * u, minMin: t.minI, minMax: t.minI + td1 * u, majMin: d }
+    };
+  }
+  /* ASME B1.1, standard length of engagement = D. cls "2" or "3". Results in mm. */
+  function unTol(t, cls) {
+    var D = t.major / K, P = t.pitch / K;
+    var Td2 = 0.0015 * Math.cbrt(D) + 0.0015 * Math.sqrt(D) + 0.015 * Math.pow(P, 2 / 3);
+    var allow = cls === "2" ? 0.3 * Td2 : 0;
+    var d2 = D - 0.649519 * P, D1 = D - 1.082532 * P;
+    var majTol = 0.060 * Math.pow(P, 2 / 3);
+    var TD1 = null;
+    if (D >= 0.25 && D <= 1.5) TD1 = 0.25 * P - 0.40 * P * P;
+    else if (D < 0.25) TD1 = 0.05 * Math.pow(P, 2 / 3) + 0.03 * P / D - 0.002;
+    if (TD1 !== null && cls === "3") TD1 *= 0.75;
+    var majMax = D - allow, pMax = d2 - allow;
+    var nut = { title: "Nut / hole, class " + cls + "B", pMin: d2 * K, pMax: (d2 + (cls === "2" ? 1.3 : 0.975) * Td2) * K, majMin: D * K, minMin: D1 * K };
+    if (TD1 !== null) nut.minMax = (D1 + TD1) * K;
+    return {
+      kind: "un",
+      bolt: { title: "Bolt, class " + cls + "A", majMax: majMax * K, majMin: (majMax - majTol) * K, pMax: pMax * K, pMin: (pMax - (cls === "2" ? Td2 : 0.75 * Td2)) * K },
+      nut: nut
+    };
+  }
+
+  /* ---------- Display state ---------- */
+  var sel = document.getElementById("thread-select");
+  var result = document.getElementById("result");
+  var system = "M", unit = "mm", unClass = "2";
+
+  function dec() { return IN_DEC[system]; }
+  function pri(mmv) { return unit === "mm" ? mmv.toFixed(3) + " mm" : (mmv / K).toFixed(dec()) + " in"; }
+  function sec(mmv) { return unit === "mm" ? (mmv / K).toFixed(dec()) + " in" : mmv.toFixed(3) + " mm"; }
+  function cell(mmv, extra) { return pri(mmv) + "<small>" + sec(mmv) + "</small>" + (extra ? "<small>" + extra + "</small>" : ""); }
+  function cellPair(a, b) { return pri(a) + " / " + pri(b) + "<small>" + sec(a) + " / " + sec(b) + "</small>"; }
+  function row(label, val, key) { return "<tr" + (key ? ' class="key"' : "") + "><th>" + label + "</th><td>" + val + "</td></tr>"; }
+  function sec_(label) { return '<tr class="sec"><th colspan="2">' + label + "</th></tr>"; }
+
+  function pctFull(drillIn, t) { return Math.round(((t.major - drillIn * K) / t.depth2) * 100); }
+
+  function drillRow(label, calcMM, t) {
+    var native60 = (t.sys === "M" || t.sys === "BSPP");
+    var mmList = t.sys === "BSPP" ? drillsMMfine : drillsMM;
+    var main = nearest(native60 ? mmList : drillsIN, calcMM / K);
+    var alt = nearest(native60 ? drillsIN : mmList, calcMM / K);
+    var mainTxt = unit === "mm" ? (main.d * K).toFixed(3) + " mm" : main.d.toFixed(4) + " in";
+    var mainSec = unit === "mm" ? main.d.toFixed(4) + " in" : (main.d * K).toFixed(3) + " mm";
+    return "<tr><th>" + label + "<br><small>calc " + pri(calcMM) + "</small></th><td><b>" + main.name + "</b><small>" + mainTxt + " · " + pctFull(main.d, t) + "% thread</small><small>" + mainSec + "</small><small>or " + alt.name + " (" + pctFull(alt.d, t) + "%)</small></td></tr>";
+  }
+  function fixedDrillRow(label, dr) {
+    var mm = dr.dIn * K;
+    return "<tr><th>" + label + "</th><td><b>" + dr.name + "</b><small>" + pri(mm) + "</small><small>" + sec(mm) + "</small></td></tr>";
+  }
+
+  function tolRows(tol) {
+    var h = "";
+    if (!tol) return "";
+    var b = tol.bolt, n = tol.nut;
+    h += sec_(b.title);
+    h += row("Major dia., max / min", cellPair(b.majMax, b.majMin));
+    h += row("Pitch dia., max / min", cellPair(b.pMax, b.pMin));
+    h += sec_(n.title);
+    h += row("Pitch dia., min / max", cellPair(n.pMin, n.pMax));
+    if (n.minMax != null) h += row("Minor dia., min / max", cellPair(n.minMin, n.minMax));
+    else h += row("Minor dia., min", cell(n.minMin) );
+    h += row("Major dia., min", cell(n.majMin));
+    return h;
+  }
+
+  function buildTable(t) {
+    var h = "<table><tbody>", tol = null, notes = [];
+    var tpiTxt = t.tpi ? t.tpi + " TPI" : (K / t.pitch).toFixed(2) + " TPI";
+    if (t.sys === "M" || t.sys === "UN") {
+      h += row("Major diameter", cell(t.major), true);
+      h += row("Pitch", cell(t.pitch, tpiTxt), true);
+      h += row("Minor dia., bolt (root)", cell(t.minE), true);
+      h += row("Minor dia., tapped hole", cell(t.minI), true);
+      h += row("Pitch diameter", cell(t.d2));
+      h += row("Thread depth, bolt", cell(t.hExt));
+      h += row("Thread depth, hole", cell(t.hInt));
+      h += drillRow("Tap drill, 75%", t.major - 0.974279 * t.pitch, t);
+      h += drillRow("Tap drill, 60%", t.major - 0.779423 * t.pitch, t);
+      if (t.sys === "M") {
+        tol = metricTol(t);
+        if (!tol) notes.push(t.major <= 1.4 ? "ISO 965-2 uses 5H/6h below M1.6, so 6g/6H limits are not calculated for this size." : "6g/6H limits are not calculated for pitches under 0.35 mm.");
+      } else {
+        tol = unTol(t, unClass);
+        if (tol && tol.nut.minMax == null) notes.push("Hole minor diameter limit is not calculated above 1-1/2 in.");
+      }
+      h += tolRows(tol);
+      notes.push("75% is the usual choice for steel. 60% needs less torque in tough material or small taps.");
+    } else if (t.sys === "NPT" || t.sys === "NPTF") {
+      h += row("Pipe outside diameter", cell(t.od));
+      h += row("Pitch", cell(t.pitch, tpiTxt), true);
+      h += row("Pitch dia. at small end, E0", cell(t.E0), true);
+      h += row("Major dia. at small end", cell(t.major), true);
+      h += row("Minor dia. at small end", cell(t.minE), true);
+      h += row("Pitch dia., hand-tight plane, E1", cell(t.E0 + t.L1 / 16));
+      h += row("Hand-tight engagement, L1", cell(t.L1));
+      if (t.sys === "NPT") {
+        h += row("Effective thread length, L2", cell(t.L2));
+        h += row("Pitch dia. at end of L2, E2", cell(t.E0 + t.L2 / 16));
+        h += row("Thread height", cell(t.h, "0.8 × P"));
+        h += fixedDrillRow("Tap drill (typical)", t.drill);
+        notes.push("Taper is 1:16 on diameter. Tap drill is the usual chart size for a straight drill, then a tapered tap or reamer.");
+      } else {
+        h += row("Thread height", cell(t.h, "range " + pri(t.hmin) + " to " + pri(t.hmax)));
+        h += fixedDrillRow("Tap drill, no reamer", t.drillA);
+        h += fixedDrillRow("Tap drill, with reamer", t.drillB);
+        notes.push("Dryseal threads have truncated crests and roots so they seal without tape. Taper is 1:16 on diameter. Major and minor use the mid thread height. Check with L1, L2 and crest gauges.");
+      }
+    } else if (t.sys === "BSPP") {
+      h += row("Major diameter", cell(t.major), true);
+      h += row("Pitch", cell(t.pitch, tpiTxt), true);
+      h += row("Minor diameter", cell(t.minE), true);
+      h += row("Pitch diameter", cell(t.d2));
+      h += row("Thread depth", cell(t.h, "0.640327 × P"));
+      h += drillRow("Tap drill, about 80%", t.major - 1.6 * t.h, t);
+      notes.push("55° Whitworth form, parallel thread (ISO 228-1). Tolerance classes A and B are not included.");
+    } else if (t.sys === "BSPT") {
+      h += row("Major dia. at gauge plane", cell(t.major), true);
+      h += row("Pitch", cell(t.pitch, tpiTxt), true);
+      h += row("Minor dia. at gauge plane", cell(t.minE), true);
+      h += row("Pitch dia. at gauge plane", cell(t.d2));
+      h += row("Gauge length from small end", cell(t.gauge));
+      h += row("Thread depth", cell(t.h, "0.640327 × P"));
+      var small = t.minE - t.gauge / 16;
+      var pre = nearestAtOrAbove(drillsMMfine, small / K);
+      h += "<tr><th>Pre-drill, approx.<br><small>minor dia. at small end " + pri(small) + "</small></th><td><b>" + pre.name + "</b><small>" + pri(pre.d * K) + "</small><small>" + sec(pre.d * K) + "</small></td></tr>";
+      notes.push("55° Whitworth form, 1:16 taper (ISO 7-1). The pre-drill is an estimate, so confirm it with your tap supplier's chart.");
+    }
+    h += "</tbody></table>";
+    notes.forEach(function (x) { h += '<p class="note">' + x + "</p>"; });
+    return h;
+  }
+
+  function renderResult() {
+    var t = byId[sel.value];
+    if (!t) return;
+    result.innerHTML = '<div class="title"><span class="name">' + t.label + '</span><span class="chip">' + (t.kind === "Standard" ? SYS_NAME[t.sys] : t.kind) + "</span></div>" + buildTable(t);
+  }
+
+  function fillSelect(keepId) {
+    var kinds = system === "M" || system === "UN" ? ["Coarse", "Fine"] : ["Standard"];
+    var html = "";
+    kinds.forEach(function (k) {
+      html += '<optgroup label="' + (k === "Standard" ? SYS_NAME[system] : k) + '">';
+      threads.filter(function (t) { return t.sys === system && t.kind === k; }).forEach(function (t) {
+        html += '<option value="' + t.id + '">' + t.label + "</option>";
+      });
+      html += "</optgroup>";
+    });
+    sel.innerHTML = html;
+    var defaults = { M: "M10x1.5", UN: "UN1/4-20", NPT: "NPT1/2", NPTF: "NPTF1/2", BSPP: "G1/2", BSPT: "R1/2" };
+    if (keepId && byId[keepId] && byId[keepId].sys === system) sel.value = keepId;
+    else sel.value = defaults[system];
+    renderResult();
+  }
+
+  function setUnit(u) {
+    unit = u;
+    document.getElementById("pu-mm").setAttribute("aria-pressed", u === "mm");
+    document.getElementById("pu-in").setAttribute("aria-pressed", u === "in");
+    renderResult();
+  }
+  function setSystem(s, keep) {
+    system = s;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-sys]"), function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-sys") === s);
+    });
+    document.getElementById("class-row").hidden = s !== "UN";
+    unit = DEFAULT_UNIT[s];
+    document.getElementById("pu-mm").setAttribute("aria-pressed", unit === "mm");
+    document.getElementById("pu-in").setAttribute("aria-pressed", unit === "in");
+    fillSelect(keep);
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("[data-sys]"), function (b) {
+    b.addEventListener("click", function () { setSystem(b.getAttribute("data-sys")); });
+  });
+  sel.addEventListener("change", renderResult);
+  document.getElementById("pu-mm").addEventListener("click", function () { setUnit("mm"); });
+  document.getElementById("pu-in").addEventListener("click", function () { setUnit("in"); });
+  function setClass(c) {
+    unClass = c;
+    document.getElementById("cls-2").setAttribute("aria-pressed", c === "2");
+    document.getElementById("cls-3").setAttribute("aria-pressed", c === "3");
+    renderResult();
+  }
+  document.getElementById("cls-2").addEventListener("click", function () { setClass("2"); });
+  document.getElementById("cls-3").addEventListener("click", function () { setClass("3"); });
+
+  /* ---------- Find tab ---------- */
+  var inUnitMM = true;
+  var inMajor = document.getElementById("in-major");
+  var inMinor = document.getElementById("in-minor");
+  var inPitch = document.getElementById("in-pitch");
+  var inTpi = document.getElementById("in-tpi");
+  var matchesEl = document.getElementById("matches");
+
+  function num_(el) {
+    var v = parseFloat(String(el.value).replace(",", "."));
+    return isFinite(v) && v > 0 ? v : null;
+  }
+  function setInUnit(mm) {
+    inUnitMM = mm;
+    document.getElementById("u-mm").setAttribute("aria-pressed", mm);
+    document.getElementById("u-in").setAttribute("aria-pressed", !mm);
+    findMatches();
+  }
+  document.getElementById("u-mm").addEventListener("click", function () { setInUnit(true); });
+  document.getElementById("u-in").addEventListener("click", function () { setInUnit(false); });
+  [inMajor, inMinor, inPitch, inTpi].forEach(function (el) { el.addEventListener("input", findMatches); });
+
+  function signed(v, digits) { return (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(digits); }
+
+  function findMatches() {
+    var major = num_(inMajor), minor = num_(inMinor), pitch = num_(inPitch), tpi = num_(inTpi);
+    if (major !== null && !inUnitMM) major *= K;
+    if (minor !== null && !inUnitMM) minor *= K;
+    var p = pitch !== null ? pitch : (tpi !== null ? K / tpi : null);
+    if (major === null && minor === null && p === null) {
+      matchesEl.innerHTML = '<p class="empty">Enter at least one measurement to see matching threads.</p>';
+      return;
+    }
+    var rows = [];
+    threads.forEach(function (t) {
+      var score = 0, parts = [], worst = 0;
+      if (major !== null) {
+        var cands = [t.major]; if (t.odAlt) cands.push(t.odAlt);
+        var bm = cands[0];
+        cands.forEach(function (c) { if (Math.abs(c - major) < Math.abs(bm - major)) bm = c; });
+        var e = Math.abs(bm - major) / bm; score += e; worst = Math.max(worst, e);
+        parts.push("major " + signed(major - bm, 2) + " mm");
+      }
+      if (minor !== null) {
+        var which = Math.abs(t.minE - minor) <= Math.abs(t.minI - minor) ? t.minE : t.minI;
+        var em = Math.abs(which - minor) / t.major; score += em; worst = Math.max(worst, em);
+        parts.push("minor " + signed(minor - which, 2) + " mm");
+      }
+      if (p !== null) {
+        var ep = Math.abs(t.pitch - p) / t.pitch; score += ep * 2; worst = Math.max(worst, ep);
+        parts.push("pitch " + signed(p - t.pitch, 3) + " mm");
+      }
+      rows.push({ t: t, score: score, worst: worst, parts: parts });
+    });
+    rows.sort(function (a, b) { return a.score - b.score; });
+    var top = rows.filter(function (r) { return r.worst < 0.12; }).slice(0, 6);
+    if (!top.length) {
+      matchesEl.innerHTML = '<p class="empty">Nothing close. Check the unit and that the numbers are major diameter, minor diameter and pitch.</p>';
+      return;
+    }
+    var html = "", taper = false;
+    top.forEach(function (r) {
+      var good = r.worst < 0.035;
+      var tp = r.t.sys === "NPT" || r.t.sys === "NPTF" || r.t.sys === "BSPT"; if (tp) taper = true;
+      html += '<button type="button" class="match" data-id="' + r.t.id + '"><span><span class="l">' + r.t.label + (r.t.sys === "M" || r.t.sys === "UN" ? "" : " · " + SYS_NAME[r.t.sys]) +
+        '</span><span class="d">' + r.parts.join(" · ") + '</span></span><span class="badge ' + (good ? "good" : "warn") + '">' +
+        (good ? "Close fit" : "Rough") + "</span></button>";
+    });
+    if (major !== null && minor === null && p === null) html += '<p class="note">Add the pitch or threads per inch to tell coarse from fine.</p>';
+    if (taper) html += '<p class="note">Tapered pipe threads change diameter along their length. Measure near the small end, or use the pipe outside diameter.</p>';
+    matchesEl.innerHTML = html;
+  }
+  matchesEl.addEventListener("click", function (ev) {
+    var b = ev.target.closest(".match");
+    if (!b) return;
+    var t = byId[b.getAttribute("data-id")];
+    showTab("lookup");
+    setSystem(t.sys, t.id);
+    window.scrollTo(0, 0);
+  });
+
+  /* ---------- Tabs ---------- */
+  function showTab(which) {
+    var lookup = which === "lookup";
+    document.getElementById("tab-lookup").setAttribute("aria-selected", lookup);
+    document.getElementById("tab-find").setAttribute("aria-selected", !lookup);
+    document.getElementById("panel-lookup").hidden = !lookup;
+    document.getElementById("panel-find").hidden = lookup;
+  }
+  document.getElementById("tab-lookup").addEventListener("click", function () { showTab("lookup"); });
+  document.getElementById("tab-find").addEventListener("click", function () { showTab("find"); });
+
+  setSystem("M");
+  findMatches();
+})();
+</script>
+</body>
+</html>
